@@ -10,7 +10,7 @@ from numbers import Integral
 from typing import Iterable
 
 import pandas as pd
-from rapidfuzz import fuzz
+import similarity as fuzz
 
 DEFAULT_THRESHOLD = 85
 GEO_CANONICAL = {

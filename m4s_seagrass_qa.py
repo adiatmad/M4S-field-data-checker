@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pandas as pd
 import numpy as np
-from rapidfuzz import fuzz, process
+import similarity as fuzz
 
 # PROJECT-SPECIFIC REFERENCE DATA
 

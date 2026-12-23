@@ -51,6 +51,6 @@ Select **Another Kobo survey** on the left and choose a CSV file. This check fin
 
 ## Protect the data
 
-- The file is processed on the server that runs the app. For sensitive data, run the app on your own computer or use a server that your team has approved.
+- Use https://adiatmad.github.io/M4S-field-data-checker/. There, the file stays on your device. The Streamlit version processes it on a server in the United States.
 - Records can have names, exact places and photos. Share reports only with the people who need them.
 - If something goes wrong, send the message on the screen, not the survey file.

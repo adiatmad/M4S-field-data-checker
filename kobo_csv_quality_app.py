@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import json
 import pathlib
+import sys
 
 import streamlit as st
 
 from dataframe_exports import dataframe_to_xlsx
 from kobo_csv_quality import QualityCheckError, findings_summary, read_csv_bytes, run_quality_checks
 
-PRIVACY = ("Your file is processed on the server that runs this app and is not saved. For sensitive data, "
-           "run the app on your own computer or use a server that your team has approved.")
+IN_BROWSER = sys.platform == "emscripten"
+PRIVACY = ("Your file stays on this device. The app runs inside your browser and sends the file nowhere." if IN_BROWSER else
+           "Your file is processed on a server in the United States and is not saved. For real survey data, use the "
+           "[browser version](https://adiatmad.github.io/M4S-field-data-checker/). There, the file stays on your device.")
 
 
 def render_generic_csv_checker():

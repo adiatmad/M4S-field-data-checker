@@ -4,7 +4,7 @@
 
 Made for the M4S seagrass survey in Metinaro, Timor-Leste. The survey team used it on real KoboToolbox data: enumerators got its reports, and records were corrected because of them. It is a small tool that was used a few times, not a finished product.
 
-[Open the app](https://m4s-field-data-checker.streamlit.app/) · [User guide](USER_GUIDE.md)
+[Open the app](https://adiatmad.github.io/M4S-field-data-checker/) · [User guide](USER_GUIDE.md)
 
 ## What it does
 
@@ -16,17 +16,24 @@ It checks locations, species and cover, missing answers and photos, impossible t
 
 ## What happens to my data?
 
-The app reads your file, checks it and doesn't save it. Your file never changes. Corrected names are only in the clean copy, and each correction is listed.
+| | [Browser version](https://adiatmad.github.io/M4S-field-data-checker/) | [Streamlit version](https://m4s-field-data-checker.streamlit.app/) |
+|---|---|---|
+| Where your file goes | Nowhere. It stays on your device | To a server in the United States |
+| First visit | Downloads about 35 MB | Downloads less |
+| After 12 hours without visitors | Always there | Asleep. Select the button and wait a minute or two |
+| Best for | Normal use, and files with names or phone numbers | A slow connection or an old phone |
+
+Both run the same code. The browser version uses [stlite](https://github.com/whitphx/stlite), which runs Python and Streamlit inside the browser.
+
+Neither version saves your file. Your file never changes. Corrected names are only in the clean copy, and each correction is listed.
 
 The general CSV check keeps CSV values as text during checks, so an identifier like `0012` is not silently changed to `12`. It does not automatically correct your original CSV. The M4S-specific command-line workflow can make a limited set of documented corrections; it also keeps a raw copy and correction log in its output.
 
 **Important:** A result with no findings means only that the checks you ran did not report a problem. It does not prove that every answer is correct.
 
-## How to run the app
+## Run it on your own computer
 
-If your team already provides a hosted version, follow their instructions and check how your data is handled before uploading it. Otherwise, you can run the app on your own computer.
-
-You will need Python installed.
+Most people don't need this. Use the browser version above. For your own copy you need Python.
 
 1. Download or clone this repository.
 2. Open a terminal in the project folder.
@@ -68,10 +75,11 @@ By default, the results are written to an `output/` folder. You can choose anoth
 - **Do not accept a flag blindly.** Check the original record and the survey context before deciding what to change.
 - **Unusual values are not automatically errors.** An outlier may be a genuine observation. Similar-text suggestions can also be false positives; they are opt-in review aids, not automatic corrections.
 - **Survey-specific rules need evidence.** Ecological thresholds and species rules should match the approved M4S protocol. Species cover is compared with Epicover using a 5-percentage-point tolerance; confirm this tolerance and the meaning of Epicover against the current field protocol before treating the check as authoritative.
-- **Protect field data.** The apps process uploaded files on the server where they run. Running locally keeps processing on your computer; before using a hosted version, confirm its access controls, retention, and data-protection arrangements. Never commit real survey exports, credentials, or personal information to this repository.
+- **Protect field data.** Use the browser version for real survey data. The Streamlit version sends the file to a server, so check first that your project allows that. Never commit real survey exports, credentials, or personal information to this repository.
 
 ## For developers and advanced users
 
+- `index.html`: the browser version for GitHub Pages. It lists every .py file that the app needs, so add new files there. A test checks the list.
 - `m4s_app.py`: the screen. It has no checks of its own.
 - `m4s_seagrass_qa.py`: all M4S checks, also for the command line.
 - `kobo_csv_quality_app.py` and `kobo_csv_quality.py`: the general check, its screen and its functions.
