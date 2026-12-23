@@ -12,6 +12,8 @@ Use this checklist before releasing a change that affects either Streamlit workf
 - [ ] Findings, row-level QA flags, correction log, and report exports are usable and agree with the displayed results.
 - [ ] The original uploaded data remains distinguishable from standardized, corrected, and QA-annotated outputs.
 
+`tests/test_m4s_screen.py` now runs the upload, the counts, the filters, a wrong file and a clean survey with made-up data. A person still has to check the downloads, a phone and the keyboard.
+
 ## Generic Kobo CSV workflow
 
 - [ ] A valid CSV loads while identifiers with leading zeroes remain strings.

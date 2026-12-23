@@ -54,7 +54,7 @@ def test_enumerator_error_workbook_is_formatted_and_filterable():
     assert sheet.freeze_panes == "A2"
     assert sheet.auto_filter.ref == sheet.dimensions
     assert [cell.value for cell in sheet[1]] == [
-        "Source row",
+        "Row in Excel",
         "Submission UUID",
         "Severity",
         "Issue category",
@@ -103,4 +103,4 @@ def test_enumerator_error_zip_contains_directly_openable_xlsx():
     assert sheet.freeze_panes == "A2"
     assert sheet.auto_filter.ref == sheet.dimensions
     assert sheet.cell(2, headers.index("Finding / suggested action") + 1).value == message
-    assert sheet.cell(2, headers.index("Source row") + 1).value == 0
+    assert sheet.cell(2, headers.index("Row in Excel") + 1).value == 2

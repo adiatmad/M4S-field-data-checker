@@ -34,6 +34,11 @@ def _issue_export_frame(df, issues):
     return enriched
 
 
+def _excel_rows(frame):
+    """The first record is index 0 here, but row 2 in Excel, below the header."""
+    return frame.assign(row_index=frame["row_index"].map(lambda i: i + 2 if isinstance(i, (int, float)) and pd.notna(i) else i))
+
+
 def filter_enumerator_report_issues(issues, *, include_gps_accuracy=True, include_site_distance=True,
                                       include_text_formatting=True):
     """Filter optional GPS/text-cleaning findings from enumerator reports only."""
@@ -80,7 +85,7 @@ def _error_frame_xlsx(frame: pd.DataFrame) -> bytes:
     from openpyxl.utils import get_column_letter
 
     display_columns = {
-        "row_index": "Source row",
+        "row_index": "Row in Excel",
         "uuid": "Submission UUID",
         "category": "Issue category",
         "field": "Field to check",
@@ -91,7 +96,7 @@ def _error_frame_xlsx(frame: pd.DataFrame) -> bytes:
     preferred = ["row_index", "uuid", "severity", "category", "field", "message", "photo_url"]
     ordered = [column for column in preferred if column in frame.columns]
     ordered += [column for column in frame.columns if column not in ordered and column != "enumerator"]
-    sheet_frame = frame.loc[:, ordered].rename(columns=display_columns)
+    sheet_frame = _excel_rows(frame.loc[:, ordered]).rename(columns=display_columns)
 
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
@@ -185,7 +190,7 @@ def enumerator_error_workbook(df, issues, *, include_gps_accuracy=True, include_
 
     # Present findings in a consistent, review-friendly order without modifying source data.
     display_columns = {
-        "row_index": "Source row",
+        "row_index": "Row in Excel",
         "uuid": "Submission UUID",
         "category": "Issue category",
         "field": "Field to check",
@@ -213,7 +218,7 @@ def enumerator_error_workbook(df, issues, *, include_gps_accuracy=True, include_
             ordered = [column for column in preferred if column in frame.columns]
             # Retain any future fields instead of silently dropping them.
             ordered += [column for column in frame.columns if column not in ordered and column != "enumerator"]
-            sheet = frame.loc[:, ordered].rename(columns=display_columns)
+            sheet = _excel_rows(frame.loc[:, ordered]).rename(columns=display_columns)
             sheet.to_excel(writer, sheet_name=candidate, index=False)
 
         from openpyxl.styles import Alignment, Font, PatternFill
