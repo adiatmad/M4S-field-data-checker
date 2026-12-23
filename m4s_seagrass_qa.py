@@ -4,7 +4,7 @@ M4S Field Data QA Checker
 Turns a raw KoboToolbox export into an analysis-ready dataset with QA flags.
 
 Pipeline stages:
-    1. load_data          -> read the raw .xlsx, keep an untouched copy
+    1. load_data          -> read the raw .xlsx or .csv, keep an untouched copy
     2. standardize         -> parse dates, trim whitespace, fix dtypes
     3. validate             -> run every QA rule, collect issues
     4. add_qa_columns      -> add QA flag columns + Message column to raw data
@@ -16,6 +16,7 @@ Run directly:  python3 m4s_seagrass_qa.py raw_export.xlsx
 Outputs land in ./output/
 """
 
+import io
 import sys
 import re
 import unicodedata
@@ -179,13 +180,24 @@ def _canonicalize_form_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def read_export(source) -> pd.DataFrame:
+    """Read a Kobo export. Kobo separates CSV columns with semicolons, Excel often saves commas."""
+    name = str(getattr(source, "name", source)).lower()
+    if not name.endswith(".csv"):
+        return pd.read_excel(source)
+    data = source.getvalue() if hasattr(source, "getvalue") else Path(source).read_bytes()
+    text = data.decode("utf-8-sig")
+    header = text.split("\n", 1)[0]
+    return pd.read_csv(io.StringIO(text), sep=";" if header.count(";") > header.count(",") else ",")
+
+
 def load_data(path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Read a raw Kobo export and return (raw data, canonical working copy).
 
     The duplicate Thalassia cover columns are combined in the raw copy too, so processed
     workbooks and raw exports show one column instead of splitting the species.
     """
-    raw = _coalesce_thalassia_percent_columns(pd.read_excel(path))
+    raw = _coalesce_thalassia_percent_columns(read_export(path))
     working = _canonicalize_form_columns(raw)
     # Kobo exports can omit system metadata such as start/end/_uuid.
     # These fields support optional duration/duplicate checks, not core survey QA.
@@ -209,7 +221,7 @@ def load_data(path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _strip_all_strings(df: pd.DataFrame) -> pd.DataFrame:
-    obj_cols = df.select_dtypes(include="object").columns
+    obj_cols = df.select_dtypes(include=["object", "string"]).columns
     for c in obj_cols:
         df[c] = df[c].apply(lambda v: v.strip() if isinstance(v, str) else v)
         df[c] = df[c].apply(
@@ -276,12 +288,19 @@ def validate_gps(df):
                                       "Missing GPS coordinates"))
             continue
         if pd.notna(prec):
-            if prec >= GPS_PRECISION_ERROR_M:
+            if prec == 0:
+                issues.append(_new_issue(i, uid, "gps", "_Local GPS_precision", "warning",
+                                          "GPS precision 0.0 m: the point was probably set by hand, not by GPS"))
+            elif prec >= GPS_PRECISION_ERROR_M:
                 issues.append(_new_issue(i, uid, "gps", "_Local GPS_precision", "error",
                                           f"GPS precision {prec:.1f} m: unusable; record location manually"))
             elif prec >= GPS_PRECISION_WARN_M:
                 issues.append(_new_issue(i, uid, "gps", "_Local GPS_precision", "warning",
                                           f"GPS precision {prec:.1f} m: below recommended accuracy"))
+        if abs(lat) > 90 or abs(lon) > 180:
+            issues.append(_new_issue(i, uid, "gps", "_Local GPS", "error",
+                                      f"Latitude {lat:g} and longitude {lon:g} are not possible. They may be swapped."))
+            continue
         dist = _haversine_m(*SITE_CENTROID, lat, lon)
         if dist > SITE_RADIUS_M:
             issues.append(_new_issue(
@@ -703,40 +722,31 @@ def add_qa_columns(df, issues):
             field = row['field']
             message = row['message']
             
-            # Map categories to QA columns and build messages
-            if category == 'gps':
-                if 'precision' in field and '0.0' in message:
-                    df_qa.at[row_idx, 'qa_gps_precision_0'] = 'Yes'
-                    row_messages[row_idx].append("GPS precision is 0.0 - this indicates no GPS fix was obtained. Record location manually.")
-                elif 'Missing GPS coordinates' in message:
-                    df_qa.at[row_idx, 'qa_missing_coordinates'] = 'Yes'
-                    row_messages[row_idx].append("Missing GPS coordinates - both latitude and longitude are blank.")
-                elif 'centroid-distance threshold' in message:
-                    # Keep the legacy column for downstream compatibility, but do not
-                    # represent a centroid-distance alert as confirmed polygon exclusion.
-                    df_qa.at[row_idx, 'qa_outside_boundary'] = 'Review'
-                    row_messages[row_idx].append(message)
-
+            # The flag columns only cover some checks. The message always has to arrive.
+            if category == 'gps' and 'precision' in field and 'precision 0.0' in message:
+                df_qa.at[row_idx, 'qa_gps_precision_0'] = 'Yes'
+                message = "GPS precision is 0.0 - this indicates no GPS fix was obtained. Record location manually."
+            elif category == 'gps' and 'Missing GPS coordinates' in message:
+                df_qa.at[row_idx, 'qa_missing_coordinates'] = 'Yes'
+                message = "Missing GPS coordinates - both latitude and longitude are blank."
+            elif category == 'gps' and 'centroid-distance threshold' in message:
+                # Keep the legacy column for downstream compatibility, but do not
+                # represent a centroid-distance alert as confirmed polygon exclusion.
+                df_qa.at[row_idx, 'qa_outside_boundary'] = 'Review'
             elif category == 'duplicate' and field == '_uuid':
                 df_qa.at[row_idx, 'qa_duplicate_uuid'] = 'Yes'
                 dup_count = (df['_uuid'] == df_qa.at[row_idx, '_uuid']).sum()
-                row_messages[row_idx].append(f"Duplicate submission - same UUID appears {dup_count} times in the dataset.")
-                
+                message = f"Duplicate submission - same UUID appears {dup_count} times in the dataset."
             elif category == 'species':
-                # Every species rule must reach the row-level flag and Message column,
-                # including missing species selections and missing percentage columns.
                 df_qa.at[row_idx, 'qa_species_logic'] = 'Yes'
-                row_messages[row_idx].append(f"Species logic error: {message}")
-
+                message = f"Species logic error: {message}"
             elif category == 'condition':
                 df_qa.at[row_idx, 'qa_missing_general_condition'] = 'Yes'
-                row_messages[row_idx].append(message)
-
             elif category == 'coverage_mismatch':
                 df_qa.at[row_idx, 'qa_coverage_mismatch'] = f"Yes - {message}"
-                # Use the full message from the issue
-                row_messages[row_idx].append(f"Coverage mismatch: {message}")
-    
+                message = f"Coverage mismatch: {message}"
+            row_messages[row_idx].append(message)
+
     # Combine all messages for each row
     for idx, messages in row_messages.items():
         if messages:
