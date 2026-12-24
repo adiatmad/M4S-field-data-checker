@@ -8,7 +8,7 @@ Made for the M4S seagrass survey in Metinaro, Timor-Leste. The survey team used 
 
 ## What it does
 
-1. You choose the Kobo export, as .xlsx or .csv, with labels in Tetum or English.
+1. You choose the Kobo export, as .xlsx or .csv (UTF-8), with labels in Tetum or English.
 2. It says how many records need a look, for each enumerator.
 3. You download one Excel report for each enumerator, with the row in Excel, the photo link, and a message in Tetum where we have a translation.
 
@@ -26,6 +26,10 @@ It checks locations, species and cover, missing answers and photos, impossible t
 Both run the same code. The browser version uses [stlite](https://github.com/whitphx/stlite), which runs Python and Streamlit inside the browser.
 
 Neither version saves your file. Your file never changes. Corrected names are only in the clean copy, and each correction is listed.
+
+## Names that look alike
+
+Domingos and Domingas are two people. The app corrects only capitals, spaces and word order in the names of enumerators. For other similar names it asks you, and both names keep their own report until you decide. Before 24 December 2026 it made one person out of names that were at least 85% alike, so check older reports if your team has such names.
 
 The general CSV check keeps CSV values as text during checks, so an identifier like `0012` is not silently changed to `12`. It does not automatically correct your original CSV. The M4S-specific command-line workflow can make a limited set of documented corrections; it also keeps a raw copy and correction log in its output.
 
