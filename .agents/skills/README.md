@@ -22,11 +22,13 @@ Load a skill by reading its `SKILL.md` when its task matches. Never bulk-load al
 | `implement` | Executing a spec or a set of tickets. |
 | `to-spec` | Turning an existing conversation into a spec. |
 | `to-tickets` | Splitting a plan or spec into tracer-bullet tickets. |
+| `diagnosing-bugs` | Something is broken, failing or slow. Build a test that fails first. |
 | `code-review` | Reviewing a diff, branch, or PR against standards and the originating spec. |
 | `grilling` | Stress-testing a plan or decision with hard questions. |
 | `grill-with-docs` | The same interview, recording ADRs and glossary entries as you go. |
 | `domain-modeling` | Sharpening terminology, a `GLOSSARY.md`, or an ADR. |
 | `codebase-design` | Designing a module interface, finding seams, deepening modules. |
+| `improve-codebase-architecture` | The owner asks which part of the code to simplify. |
 | `retro` | Retrospective on a finished coding session. |
 
 ## Not vendored: consult upstream, selectively
