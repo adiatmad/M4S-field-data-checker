@@ -2,21 +2,30 @@
 from __future__ import annotations
 
 import csv
-from io import BytesIO
-from pathlib import Path
-import tempfile
+import itertools
+from io import BytesIO, StringIO
 from typing import Any
 import re
 
 import numpy as np
-from rapidfuzz import fuzz
 import pandas as pd
-import pandera.pandas as pa
-from frictionless import validate as frictionless_validate
+import similarity as fuzz
 from csv_contract import validate_contract
 
 
 ISSUE_COLUMNS = ["row_number", "column", "category", "severity", "message"]
+
+
+def csv_separator(text: str) -> str:
+    """KoboToolbox writes ; between the columns, other tools a comma or a tab. All of them can also be part of a question,
+    so this takes the sign that gives the most rows the same number of columns."""
+    def fit(separator):
+        try:
+            sizes = [len(row) for row in itertools.islice(csv.reader(StringIO(text), delimiter=separator), 30) if row]
+        except csv.Error:
+            return 0, 0
+        return sum(size == sizes[0] > 1 for size in sizes), sizes[0] if sizes else 0
+    return max(",;\t", key=fit)
 
 
 def read_csv_bytes(data: bytes, *, encoding: str = "utf-8-sig") -> pd.DataFrame:
@@ -25,7 +34,7 @@ def read_csv_bytes(data: bytes, *, encoding: str = "utf-8-sig") -> pd.DataFrame:
         raise ValueError("The uploaded CSV is empty.")
     try:
         text = data.decode(encoding)
-        header = next(csv.reader(text.splitlines()), [])
+        header = next(csv.reader(StringIO(text), delimiter=csv_separator(text)), [])
     except UnicodeDecodeError as exc:
         raise ValueError(f"Could not decode this CSV as {encoding}: {exc}") from exc
     if not header or not any(name.strip() for name in header):
@@ -36,7 +45,7 @@ def read_csv_bytes(data: bytes, *, encoding: str = "utf-8-sig") -> pd.DataFrame:
         duplicates = sorted({name for name in header if header.count(name) > 1})
         raise ValueError(f"Duplicate column names: {duplicates}")
     try:
-        frame = pd.read_csv(BytesIO(data), encoding=encoding, dtype="string", keep_default_na=False)
+        frame = pd.read_csv(BytesIO(data), encoding=encoding, sep=csv_separator(text), skip_blank_lines=False, dtype="string", keep_default_na=False)
     except (UnicodeDecodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
         raise ValueError(f"Could not parse this CSV: {exc}") from exc
     if len(frame.columns) == 0:
@@ -50,35 +59,19 @@ def _issue(row_number: Any, column: Any, category: str, severity: str, message: 
 
 
 def structural_issues(data: bytes, filename: str = "upload.csv") -> list[dict]:
-    """Run Frictionless' CSV/resource checks and normalize its errors for display."""
-    suffix = Path(filename).suffix or ".csv"
-    with tempfile.NamedTemporaryFile(suffix=suffix, dir=Path.cwd(), delete=True) as tmp:
-        tmp.write(data)
-        tmp.flush()
-        # Frictionless treats absolute local paths as unsafe by default; pass a cwd-relative path.
-        report = frictionless_validate(Path(tmp.name).relative_to(Path.cwd()).as_posix())
-    try:
-        payload = report.to_dict()
-    except AttributeError:
-        payload = dict(report)
+    """Rows that are blank, or have more or fewer cells than the header."""
+    text = data.decode("utf-8-sig")
+    rows = csv.reader(StringIO(text), delimiter=csv_separator(text))
+    header = next(rows, [])
     issues = []
-    for task in payload.get("tasks", []):
-        for error in task.get("errors", []):
-            issues.append(_issue(
-                error.get("rowNumber", error.get("row_number", "")),
-                error.get("fieldName", error.get("field_name", "")),
-                "structure", "error",
-                str(error.get("message") or error.get("type") or "CSV structure error"),
-            ))
-    for error in payload.get("errors", []):
-        issues.append(_issue(
-            error.get("rowNumber", error.get("row_number", "")),
-            error.get("fieldName", error.get("field_name", "")),
-            "structure", "error",
-            str(error.get("message") or error.get("type") or "CSV structure error"),
-        ))
+    for number, row in enumerate(rows, start=2):
+        if not any(cell.strip() for cell in row):
+            issues.append(_issue(number, "", "structure", "error", f"Row {number} is completely blank."))
+        elif len(row) > len(header):
+            issues.append(_issue(number, "", "structure", "error", f"Row {number} has {len(row)} cells, but the header has {len(header)}."))
+        elif len(row) < len(header):
+            issues.append(_issue(number, header[len(row)], "structure", "error", f"Row {number} has {len(row)} cells, but the header has {len(header)}."))
     return issues
-
 
 
 class QualityCheckError(RuntimeError):
@@ -205,21 +198,6 @@ def validate_dataframe(
             if is_duplicate:
                 issues.append(_issue(position, "", "duplicate", "warning",
                                      "Entire row duplicates another row in this file."))
-
-    schema = pa.DataFrameSchema(
-        {str(column): pa.Column(nullable=True, required=False) for column in df.columns},
-        strict=False,
-        coerce=False,
-    )
-    try:
-        schema.validate(df, lazy=True)
-    except pa.errors.SchemaErrors as exc:
-        failure_cases = exc.failure_cases
-        for _, failure in failure_cases.iterrows():
-            issues.append(_issue(
-                "", str(failure.get("column", "")), "schema", "error",
-                str(failure.get("failure_case", "DataFrame schema validation failed")),
-            ))
 
     if similar_text_values:
         issues.extend(similar_text_value_issues(df).to_dict("records"))

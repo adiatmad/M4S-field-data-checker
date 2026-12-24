@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The browser may only connect to this site and to the places that the app itself is loaded from. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net; worker-src 'self' blob: data: https://cdn.jsdelivr.net; connect-src 'self' blob: data: https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>M4S field data check</title>
+<meta name="description" content="Finds mistakes in KoboToolbox surveys inside your browser. The file stays on your device.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.css">
+<style>
+#start{max-width:60ch;margin:12vh auto;padding:0 20px;font:16px/1.6 system-ui,sans-serif;color:#1f2933}
+#start h1{font-size:28px;line-height:1.25;margin:0 0 12px}#start a{color:#0f6b63}#start progress{width:100%;accent-color:#0f6b63}
+</style>
+</head>
+<body>
+<main id="start">
+  <h1>M4S field data check</h1>
+  <p id="state" role="status">The app is loading. The first visit downloads about 35 MB and can take a few minutes on a slow connection. After that it opens faster.</p>
+  <progress id="bar" aria-label="Loading"></progress>
+  <p>Your survey file stays on this device. The app runs inside your browser and sends the file nowhere.</p>
+  <p>Slow connection or an old phone? Use the <a href="https://m4s-field-data-checker.streamlit.app/">Streamlit version</a>. It downloads less, but it processes your file on a server in the United States.</p>
+  <noscript><p>This app needs JavaScript. Please turn it on, or use the Streamlit version.</p></noscript>
+</main>
+<div id="root"></div>
+<script type="module">
+const start = document.getElementById("start"), root = document.getElementById("root");
+const failed = () => {
+  if (!start.isConnected || !document.getElementById("bar")) return;
+  document.getElementById("bar").remove();
+  document.getElementById("state").textContent = "The app did not load. Check your connection and load this page again, or use the Streamlit version below.";
+};
+root.hidden = true;
+new MutationObserver((_, watcher) => {
+  if (root.textContent.includes("Error during booting up")) failed();
+  if (!root.querySelector("h1, [data-testid=stException]")) return;
+  watcher.disconnect(); start.remove(); root.hidden = false;
+}).observe(root, {childList: true, subtree: true});
+setTimeout(failed, 5 * 60 * 1000);
+addEventListener("unhandledrejection", failed);
+
+// Every .py file that the app imports must be in this list. A test checks it.
+const files = [
+  "m4s_app.py",
+  "m4s_seagrass_qa.py",
+  "kobo_csv_quality_app.py",
+  "kobo_csv_quality.py",
+  "csv_contract.py",
+  "correction_review.py",
+  "similarity.py",
+  "dataframe_exports.py",
+  "enumerator_reports.py",
+  "enumerator_raw_exports.py",
+  "qa_message_localization.py"
+];
+import("https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.js").then(({mount}) => mount({
+  entrypoint: "m4s_app.py",
+  files: Object.fromEntries(files.map(name => [name, {url: "./" + name}])),
+  requirements: ["openpyxl==3.1.5", "tabulate==0.10.0"],
+  streamlitConfig: {"browser.gatherUsageStats": false, "client.toolbarMode": "viewer", "theme.base": "light", "theme.primaryColor": "#0f6b63"},
+  disableProgressToasts: true,
+}, root)).catch(failed);
+</script>
+</body>
+</html>

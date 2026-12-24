@@ -9,7 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from enumerator_reports import enumerator_error_zip
-from m4s_seagrass_qa import SPECIES_LIST, add_qa_columns, load_data, standardize, validate
+from m4s_seagrass_qa import SPECIES_LIST, add_qa_columns, correct, load_data, standardize, validate
 
 APP = str(Path(__file__).resolve().parents[1] / "m4s_app.py")
 
@@ -126,3 +126,43 @@ def test_the_general_check_is_second():
     app = AppTest.from_file(APP, default_timeout=60).run()
     app.sidebar.radio[0].set_value("Another Kobo survey").run()
     assert not app.exception and app.title[0].value == "Check any Kobo survey"
+
+
+def test_a_number_instead_of_a_name_does_not_stop_the_check():
+    upload = as_file(survey(**{**PROBLEMS, "Naran Koletor": {0: 12, 1: 12.0}}), "xlsx")
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.file_uploader[0].upload("survey.xlsx", upload, "application/octet-stream").run()
+    assert not app.exception and not app.error
+    assert "12" in next(m for m in app.multiselect if m.label == "Enumerator").options
+
+
+def test_commas_inside_the_questions_do_not_hide_the_semicolons(tmp_path):
+    frame = survey()
+    for i in range(3):
+        frame[f"Extra question {i}, " + "with, many, commas, " * 12] = 1
+    raw, _, issues = check(tmp_path, frame, ";")
+    assert issues.empty and len(raw.columns) == len(frame.columns)
+
+
+def test_a_csv_with_another_encoding_says_what_to_do(tmp_path):
+    path = tmp_path / "survey.csv"
+    path.write_bytes(survey(**{"Naran Koletor": {0: "José"}}).to_csv(index=False).encode("cp1252"))
+    with pytest.raises(ValueError, match="CSV UTF-8"):
+        load_data(path)
+
+
+def test_two_people_with_similar_names_stay_two_people():
+    """Domingos and Domingas are two names. One report for both would give one person the mistakes of the other."""
+    names = {i: "Domingos Alves" if i < 2 else "Domingas Alves" for i in range(6)}
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.file_uploader[0].upload("survey.xlsx", as_file(survey(**{**PROBLEMS, "Naran Koletor": names}), "xlsx"), "application/octet-stream").run()
+    assert not app.exception
+    assert next(m for m in app.multiselect if m.label == "Enumerator").options == ["Domingas Alves", "Domingos Alves"]
+    assert any("Domin" in c.label and "becomes" in c.label for c in app.checkbox)
+    assert any("1 to decide" in e.label for e in app.expander)
+
+
+def test_capitals_spaces_and_underscores_are_still_corrected():
+    names = {0: "maria_soares", 1: "Maria  Soares", 2: "MARIA SOARES", 3: "Maria Soares", 4: "Maria Soares", 5: "Maria Soares"}
+    frame = standardize(survey(**{"Naran Koletor": names}).rename(columns={"Naran Koletor": "Collector Name"}).assign(**{"Administration Post": "Metinaro", "Village": "Sabuli"}))
+    assert set(correct(frame)[0]["Collector Name"]) == {"Maria Soares"}

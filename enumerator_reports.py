@@ -4,6 +4,7 @@ import io
 import re
 import pandas as pd
 
+from dataframe_exports import write_sheet
 from qa_message_localization import localize_qa_issue_messages
 
 
@@ -100,7 +101,7 @@ def _error_frame_xlsx(frame: pd.DataFrame) -> bytes:
 
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        sheet_frame.to_excel(writer, sheet_name="Findings", index=False)
+        write_sheet(writer, sheet_frame, "Findings")
         worksheet = writer.book["Findings"]
         worksheet.freeze_panes = "A2"
         worksheet.auto_filter.ref = worksheet.dimensions
@@ -202,7 +203,7 @@ def enumerator_error_workbook(df, issues, *, include_gps_accuracy=True, include_
 
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        summary.to_excel(writer, sheet_name="Summary", index=False)
+        write_sheet(writer, summary, "Summary")
         used_names = {"summary"}
         for name, frame in logs.items():
             base = str(name).strip("' ") or "Enumerator"
@@ -219,7 +220,7 @@ def enumerator_error_workbook(df, issues, *, include_gps_accuracy=True, include_
             # Retain any future fields instead of silently dropping them.
             ordered += [column for column in frame.columns if column not in ordered and column != "enumerator"]
             sheet = _excel_rows(frame.loc[:, ordered]).rename(columns=display_columns)
-            sheet.to_excel(writer, sheet_name=candidate, index=False)
+            write_sheet(writer, sheet, candidate)
 
         from openpyxl.styles import Alignment, Font, PatternFill
         from openpyxl.utils import get_column_letter

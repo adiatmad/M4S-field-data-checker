@@ -10,7 +10,7 @@ from dataframe_exports import dataframe_to_xlsx
 from enumerator_raw_exports import enumerator_raw_data_zip
 from enumerator_reports import enumerator_error_workbook, enumerator_error_zip
 from kobo_csv_quality_app import PRIVACY, render_generic_csv_checker
-from m4s_seagrass_qa import (ENUMERATOR_MATCH_THRESHOLD, GEO_MATCH_THRESHOLD, add_qa_columns, correct,
+from m4s_seagrass_qa import (ENUMERATOR_MATCH_THRESHOLD, GEO_MATCH_THRESHOLD, SIMILAR_NAME_THRESHOLD, add_qa_columns, correct,
                              generate_qa_report, load_data, standardize, validate)
 from qa_message_localization import localize_qa_issue_messages
 
@@ -72,22 +72,21 @@ def run_checks(uploaded, name_limit, place_limit):
     return raw, df, issues, flagged, clean, log
 
 
-def show_corrections(df, log, name_limit, place_limit):
+def show_corrections(clean, log, proposals):
     st.caption("Only the clean copy has these changes. Your file stays as it is.")
     if log.empty:
         st.write("Nothing was corrected.")
     else:
         counted = log.groupby(["field", "before", "after"], dropna=False).size().rename("Records").reset_index()
         st.dataframe(counted.rename(columns={"field": "Field", "before": "Before", "after": "After"}), width="stretch", hide_index=True)
-    proposals = suggest_corrections(df, enumerator_threshold=name_limit, geography_threshold=place_limit)
     if proposals.empty:
         return
     st.markdown("**Decide yourself**")
-    st.write("Two similar names can be two people. Select only the changes you are sure about to get your own copy.")
+    st.write("Two similar names can be two people. Select only the changes you are sure about to get your own copy. The reports still show both names.")
     chosen = [int(p["proposal_id"]) for _, p in proposals.iterrows() if st.checkbox(
         f"{p['field']}: “{p['current_value']}” becomes “{p['suggested_value']}” ({p['affected_rows']} records)", key=f"change_{int(p['proposal_id'])}")]
     if chosen:
-        reviewed, approved = apply_approved_corrections(df, proposals, chosen)
+        reviewed, approved = apply_approved_corrections(clean, proposals, chosen)
         st.download_button("Download the data with these changes (.xlsx)", dataframe_to_xlsx(reviewed, sheet_name="Reviewed dataset"), "m4s_corrected_reviewed.xlsx", XLSX)
         st.download_button("Download the list of these changes (.xlsx)", dataframe_to_xlsx(approved, sheet_name="Approved corrections"), "m4s_approved_correction_log.xlsx", XLSX)
 
@@ -111,7 +110,7 @@ def render_m4s():
         return
 
     with st.sidebar.expander("How strict to be with names"):
-        name_limit = st.slider("Enumerator names", 80, 100, ENUMERATOR_MATCH_THRESHOLD, help="Names at least this similar are treated as one person. 100 changes nothing but capitals and spaces.")
+        name_limit = st.slider("Enumerator names", 80, 100, ENUMERATOR_MATCH_THRESHOLD, help="100 corrects only capitals, spaces and word order. With a lower number, names that are this similar become one person, also in the reports.")
         place_limit = st.slider("Places", 80, 100, GEO_MATCH_THRESHOLD, help="Place names at least this similar are corrected.")
     with st.spinner("Checking the records…"):
         raw, df, issues, flagged, clean, log = run_checks(uploaded, name_limit, place_limit)
@@ -150,8 +149,9 @@ def render_m4s():
             "Problem": st.column_config.TextColumn(width="large"), "Photo": st.column_config.LinkColumn(display_text="Open")})
         st.caption(f"{len(view)} of {len(table)} problems.")
 
-    with st.expander(f"Corrected names and places ({len(log)})"):
-        show_corrections(df, log, name_limit, place_limit)
+    proposals = suggest_corrections(clean, enumerator_threshold=min(name_limit, SIMILAR_NAME_THRESHOLD), geography_threshold=place_limit)
+    with st.expander(f"Corrected names and places ({len(log)})" + (f", {len(proposals)} to decide" if len(proposals) else "")):
+        show_corrections(clean, log, proposals)
     with st.expander("More downloads"):
         st.download_button("Original data with a message for each problem (.xlsx)", dataframe_to_xlsx(flagged, sheet_name="Raw data with QA"), "raw_with_qa_flags.xlsx", XLSX)
         st.download_button("Clean copy with corrected names (.xlsx)", dataframe_to_xlsx(clean, sheet_name="Clean dataset"), "clean_dataset.xlsx", XLSX)

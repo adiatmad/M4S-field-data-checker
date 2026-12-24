@@ -33,7 +33,9 @@ The 500 m, the 5 points and the list of species come from the M4S project. Don't
 
 ### Corrected names and places
 
-The app corrects clear spelling variants of enumerator and place names, but only in the **clean copy**. Open **Corrected names and places** to see each change. Two similar names can be two people. Under **Decide yourself** you can select only the changes you are sure about.
+The app corrects capitals, spaces and word order in the names of enumerators, and clear spelling variants of places, but only in the **clean copy**. Open **Corrected names and places** to see each change.
+
+Two similar names can be two people, such as Domingos and Domingas. Until December 2026 the app made one person out of names that were at least 85 percent alike. Now both keep their own report, and the app lists such names under **Decide yourself**. If they are one person with a typing mistake, correct the name in Kobo, or lower **Enumerator names** in the sidebar.
 
 ### More downloads
 
@@ -51,6 +53,6 @@ Select **Another Kobo survey** on the left and choose a CSV file. This check fin
 
 ## Protect the data
 
-- The file is processed on the server that runs the app. For sensitive data, run the app on your own computer or use a server that your team has approved.
+- Use https://adiatmad.github.io/M4S-field-data-checker/. There, the file stays on your device. The Streamlit version processes it on a server in the United States.
 - Records can have names, exact places and photos. Share reports only with the people who need them.
 - If something goes wrong, send the message on the screen, not the survey file.

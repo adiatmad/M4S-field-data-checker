@@ -1,10 +1,6 @@
-streamlit
+streamlit>=1.65
 pandas
 numpy
-rapidfuzz
 openpyxl
 tabulate
-plotly
-frictionless
-pandera[pandas]
 pytest

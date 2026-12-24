@@ -27,7 +27,7 @@ def test_read_csv_rejects_duplicate_headers():
         read_csv_bytes(b"id,id\n1,2\n")
 
 
-def test_frictionless_accepts_well_formed_csv():
+def test_well_formed_csv_has_no_structure_problems():
     assert structural_issues(b"participant_id,answer\n0012,yes\n", "survey.csv") == []
 
 
@@ -173,3 +173,20 @@ def test_similar_text_values_detect_whitespace_and_case_variants():
 
     assert set(findings["row_number"]) == {2, 3}
     assert (findings["category"] == "value_variant").all()
+
+
+def test_structure_problems_have_the_row_in_excel():
+    found = structural_issues(b"a;b\n1;2;3\n4\n\n5;6\n")
+    assert [(i["row_number"], i["column"]) for i in found] == [(2, ""), (3, "b"), (4, "")]
+
+
+def test_kobo_csv_with_semicolons_is_read_as_columns():
+    data = b"name;answer\nA;1\nB;\n"
+    assert list(read_csv_bytes(data).columns) == ["name", "answer"]
+    findings = run_quality_checks(data, "survey.csv", read_csv_bytes(data))
+    assert findings["row_number"].tolist() == [3] and findings["column"].tolist() == ["answer"]
+
+
+@pytest.mark.parametrize("header, columns", [('"Name, village, date";age', ["Name, village, date", "age"]), ('"a;b;c",d', ["a;b;c", "d"]), ('"two\nlines",b', ["two\nlines", "b"])])
+def test_a_separator_inside_a_question_does_not_split_it(header, columns):
+    assert list(read_csv_bytes((header + "\n1,5;2\n").encode() if ";age" in header else (header + "\n1,2\n").encode()).columns) == columns
