@@ -8,6 +8,7 @@ import zipfile
 
 import pandas as pd
 
+from dataframe_exports import write_sheet
 from enumerator_reports import filter_enumerator_report_issues
 from qa_message_localization import format_qa_error_message
 
@@ -124,7 +125,7 @@ def _raw_frame_xlsx(frame: pd.DataFrame) -> bytes:
 
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        frame.to_excel(writer, sheet_name="Raw data", index=False)
+        write_sheet(writer, frame, "Raw data")
         worksheet = writer.book["Raw data"]
         worksheet.freeze_panes = "A2"
         worksheet.auto_filter.ref = worksheet.dimensions

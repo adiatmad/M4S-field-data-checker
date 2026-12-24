@@ -185,3 +185,8 @@ def test_kobo_csv_with_semicolons_is_read_as_columns():
     assert list(read_csv_bytes(data).columns) == ["name", "answer"]
     findings = run_quality_checks(data, "survey.csv", read_csv_bytes(data))
     assert findings["row_number"].tolist() == [3] and findings["column"].tolist() == ["answer"]
+
+
+@pytest.mark.parametrize("header, columns", [('"Name, village, date";age', ["Name, village, date", "age"]), ('"a;b;c",d', ["a;b;c", "d"]), ('"two\nlines",b', ["two\nlines", "b"])])
+def test_a_separator_inside_a_question_does_not_split_it(header, columns):
+    assert list(read_csv_bytes((header + "\n1,5;2\n").encode() if ";age" in header else (header + "\n1,2\n").encode()).columns) == columns

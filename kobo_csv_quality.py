@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import itertools
 from io import BytesIO, StringIO
 from typing import Any
 import re
@@ -15,10 +16,16 @@ from csv_contract import validate_contract
 ISSUE_COLUMNS = ["row_number", "column", "category", "severity", "message"]
 
 
-def _separator(text: str) -> str:
-    """KoboToolbox writes ; between the columns. Excel and other tools often write a comma or a tab."""
-    header = text.split("\n", 1)[0]
-    return max(",;\t", key=header.count)
+def csv_separator(text: str) -> str:
+    """KoboToolbox writes ; between the columns, other tools a comma or a tab. All of them can also be part of a question,
+    so this takes the sign that gives the most rows the same number of columns."""
+    def fit(separator):
+        try:
+            sizes = [len(row) for row in itertools.islice(csv.reader(StringIO(text), delimiter=separator), 30) if row]
+        except csv.Error:
+            return 0, 0
+        return sum(size == sizes[0] > 1 for size in sizes), sizes[0] if sizes else 0
+    return max(",;\t", key=fit)
 
 
 def read_csv_bytes(data: bytes, *, encoding: str = "utf-8-sig") -> pd.DataFrame:
@@ -27,7 +34,7 @@ def read_csv_bytes(data: bytes, *, encoding: str = "utf-8-sig") -> pd.DataFrame:
         raise ValueError("The uploaded CSV is empty.")
     try:
         text = data.decode(encoding)
-        header = next(csv.reader(StringIO(text), delimiter=_separator(text)), [])
+        header = next(csv.reader(StringIO(text), delimiter=csv_separator(text)), [])
     except UnicodeDecodeError as exc:
         raise ValueError(f"Could not decode this CSV as {encoding}: {exc}") from exc
     if not header or not any(name.strip() for name in header):
@@ -38,7 +45,7 @@ def read_csv_bytes(data: bytes, *, encoding: str = "utf-8-sig") -> pd.DataFrame:
         duplicates = sorted({name for name in header if header.count(name) > 1})
         raise ValueError(f"Duplicate column names: {duplicates}")
     try:
-        frame = pd.read_csv(BytesIO(data), encoding=encoding, sep=_separator(text), skip_blank_lines=False, dtype="string", keep_default_na=False)
+        frame = pd.read_csv(BytesIO(data), encoding=encoding, sep=csv_separator(text), skip_blank_lines=False, dtype="string", keep_default_na=False)
     except (UnicodeDecodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
         raise ValueError(f"Could not parse this CSV: {exc}") from exc
     if len(frame.columns) == 0:
@@ -54,7 +61,7 @@ def _issue(row_number: Any, column: Any, category: str, severity: str, message: 
 def structural_issues(data: bytes, filename: str = "upload.csv") -> list[dict]:
     """Rows that are blank, or have more or fewer cells than the header."""
     text = data.decode("utf-8-sig")
-    rows = csv.reader(StringIO(text), delimiter=_separator(text))
+    rows = csv.reader(StringIO(text), delimiter=csv_separator(text))
     header = next(rows, [])
     issues = []
     for number, row in enumerate(rows, start=2):

@@ -33,7 +33,9 @@ The 500 m, the 5 points and the list of species come from the M4S project. Don't
 
 ### Corrected names and places
 
-The app corrects clear spelling variants of enumerator and place names, but only in the **clean copy**. Open **Corrected names and places** to see each change. Two similar names can be two people. Under **Decide yourself** you can select only the changes you are sure about.
+The app corrects capitals, spaces and word order in the names of enumerators, and clear spelling variants of places, but only in the **clean copy**. Open **Corrected names and places** to see each change.
+
+Two similar names can be two people, such as Domingos and Domingas. Until December 2026 the app made one person out of names that were at least 85 percent alike. Now both keep their own report, and the app lists such names under **Decide yourself**. If they are one person with a typing mistake, correct the name in Kobo, or lower **Enumerator names** in the sidebar.
 
 ### More downloads
 

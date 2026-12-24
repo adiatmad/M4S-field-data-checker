@@ -26,6 +26,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 import similarity as fuzz
+from kobo_csv_quality import csv_separator
 
 # PROJECT-SPECIFIC REFERENCE DATA
 
@@ -47,7 +48,10 @@ SITE_CENTROID = (-8.51967, 125.7174723)   # (lat, lon), WGS84
 SITE_RADIUS_M = 500
 
 # Fuzzy-match thresholds
-ENUMERATOR_MATCH_THRESHOLD = 85
+# Names of people: only capitals, spaces, underscores and word order are corrected without asking.
+# Domingos and Domingas are 93 percent alike and two people.
+ENUMERATOR_MATCH_THRESHOLD = 100
+SIMILAR_NAME_THRESHOLD = 85  # from here on the app asks
 GEO_MATCH_THRESHOLD = 80
 
 # GPS quality thresholds
@@ -186,9 +190,11 @@ def read_export(source) -> pd.DataFrame:
     if not name.endswith(".csv"):
         return pd.read_excel(source)
     data = source.getvalue() if hasattr(source, "getvalue") else Path(source).read_bytes()
-    text = data.decode("utf-8-sig")
-    header = text.split("\n", 1)[0]
-    return pd.read_csv(io.StringIO(text), sep=";" if header.count(";") > header.count(",") else ",")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError("The letters in this CSV can’t be read. In Excel, save it as “CSV UTF-8”, or use the .xlsx export.") from None
+    return pd.read_csv(io.StringIO(text), sep=csv_separator(text))
 
 
 def load_data(path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -232,6 +238,9 @@ def _strip_all_strings(df: pd.DataFrame) -> pd.DataFrame:
 
 def standardize(df: pd.DataFrame) -> pd.DataFrame:
     df = _strip_all_strings(df)
+    # Someone may type a number as the name. Excel turns 12 into 12.0 when other cells are empty.
+    df["Collector Name"] = df["Collector Name"].map(
+        lambda v: v if pd.isna(v) or isinstance(v, str) else str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))
     for col in ["start", "end", "Date and time", "_submission_time"]:
         if col in df.columns:
             df[col] = pd.to_datetime(df[col], errors="coerce", utc=True)
